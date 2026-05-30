@@ -4,14 +4,17 @@ export function ApiConnectionHint() {
       <p className="text-destructive font-medium">Cómo solucionarlo</p>
       <ul className="mt-2 list-disc space-y-1.5 pl-5">
         <li>
-          Arranca el API NestJS: en la carpeta del proyecto ejecuta{" "}
-          <code className="bg-muted rounded px-1 py-0.5 text-xs">npm run dev:all</code>{" "}
-          (frontend + backend) o solo{" "}
-          <code className="bg-muted rounded px-1 py-0.5 text-xs">npm run dev:backend</code>.
+          Arranca el API NestJS en <strong>otra terminal</strong>:{" "}
+          <code className="bg-muted rounded px-1 py-0.5 text-xs">cd backend</code> y luego{" "}
+          <code className="bg-muted rounded px-1 py-0.5 text-xs">npm run start:dev</code>. Deja esa terminal abierta.
         </li>
         <li>
-          En <code className="bg-muted rounded px-1 py-0.5 text-xs">frontend/.env</code> o{" "}
-          <code className="bg-muted rounded px-1 py-0.5 text-xs">frontend/.env.local</code>, define{" "}
+          En otra terminal, el frontend:{" "}
+          <code className="bg-muted rounded px-1 py-0.5 text-xs">cd frontend</code> y{" "}
+          <code className="bg-muted rounded px-1 py-0.5 text-xs">npm run dev</code>.
+        </li>
+        <li>
+          En <code className="bg-muted rounded px-1 py-0.5 text-xs">frontend/.env.local</code>:{" "}
           <code className="bg-muted rounded px-1 py-0.5 text-xs">NEXT_PUBLIC_API_URL=http://localhost:3001</code>
           .
         </li>

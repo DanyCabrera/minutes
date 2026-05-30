@@ -7,6 +7,11 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 
 import { roleFromSupabaseUser } from "../common/resolve-request-role";
+import {
+  isSupabaseAuthNetworkMessage,
+  isSupabaseNetworkError,
+  rethrowSupabaseNetworkError,
+} from "../common/supabase-network";
 import { User, UserRoleEnum } from "../models/user.entity";
 import {
   createAnonSupabaseClient,
@@ -26,12 +31,26 @@ export class AuthService {
   ) {}
 
   async login(dto: LoginDto): Promise<TokenResponseDto> {
-    const sb = createAnonSupabaseClient();
-    const { data, error } = await sb.auth.signInWithPassword({
-      email: dto.email.trim().toLowerCase(),
-      password: dto.password,
-    });
+    let data;
+    let error;
+    try {
+      const sb = createAnonSupabaseClient();
+      const result = await sb.auth.signInWithPassword({
+        email: dto.email.trim().toLowerCase(),
+        password: dto.password,
+      });
+      data = result.data;
+      error = result.error;
+    } catch (err) {
+      rethrowSupabaseNetworkError(err, "Inicio de sesión");
+    }
     if (error || !data?.session || !data.user) {
+      if (
+        (error && isSupabaseNetworkError(error)) ||
+        isSupabaseAuthNetworkMessage(error?.message)
+      ) {
+        rethrowSupabaseNetworkError(error ?? new Error("fetch failed"), "Inicio de sesión");
+      }
       throw new UnauthorizedException(error?.message ?? "Credenciales inválidas");
     }
 
@@ -54,6 +73,12 @@ export class AuthService {
       refresh_token: dto.refreshToken,
     });
     if (error || !data?.session || !data.user) {
+      if (
+        (error && isSupabaseNetworkError(error)) ||
+        isSupabaseAuthNetworkMessage(error?.message)
+      ) {
+        rethrowSupabaseNetworkError(error ?? new Error("fetch failed"), "Renovación de sesión");
+      }
       throw new UnauthorizedException(error?.message ?? "Refresh token inválido");
     }
 

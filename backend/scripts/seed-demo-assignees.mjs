@@ -29,7 +29,7 @@ function loadDotEnv(path) {
   }
 }
 
-loadDotEnv(resolve(root, "backend/.env"));
+loadDotEnv(resolve(root, ".env"));
 
 const url = process.env.SUPABASE_URL?.trim();
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();

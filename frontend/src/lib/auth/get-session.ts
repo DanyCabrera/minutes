@@ -4,14 +4,16 @@ import { getServerSession } from "next-auth";
 import { nextAuthOptions } from "./auth.config";
 
 /**
- * Wrapper resiliente. Si la cookie next-auth quedó firmada con un secret
- * antiguo (cambio de NEXTAUTH_SECRET), `getServerSession` lanza
- * `JWT_SESSION_ERROR: decryption operation failed`. En ese caso lo tratamos
- * como "no hay sesión" para que el layout pueda redirigir a /login.
+ * Usa getServerSession para ejecutar callbacks jwt/session (actualiza refresh en cookie).
+ * Devuelve null si no hay sesión o la cookie es inválida.
  */
 export async function getSession(): Promise<Session | null> {
   try {
-    return await getServerSession(nextAuthOptions);
+    const session = await getServerSession(nextAuthOptions);
+    if (!session?.user?.id) return null;
+    if (session.error === "RefreshAccessTokenError") return null;
+    if (!session.accessToken) return null;
+    return session;
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     if (/decryption|jwt|jwe|invalid/i.test(msg)) {

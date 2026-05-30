@@ -10,8 +10,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { signOut } from "next-auth/react";
+
 import { initialsFromEmail } from "@/lib/initials";
-import { createClient } from "@/lib/supabase/client";
 
 type Props = {
   email: string | null;
@@ -22,8 +23,7 @@ export function UserMenu({ email }: Props) {
   const initials = initialsFromEmail(email);
 
   async function handleSignOut() {
-    const supabase = createClient();
-    await supabase.auth.signOut();
+    await signOut({ redirect: false });
     router.push("/login");
     router.refresh();
   }

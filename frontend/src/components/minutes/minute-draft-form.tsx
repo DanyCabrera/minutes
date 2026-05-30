@@ -1,12 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { Label } from "@/components/ui/label";
 import { buttonVariants } from "@/components/ui/button";
 import { MicButton } from "@/components/ui/mic-button";
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
-import { updateMinuteDraftAction } from "@/actions/minutes";
+import { updateMinuteDraftAction, type MinuteDraftFormState } from "@/actions/minutes";
 
 interface MinuteDraftFormProps {
   minuteId: string;
@@ -34,6 +34,10 @@ const FIELDS: { name: FieldName; label: string; rows: number }[] = [
 export function MinuteDraftForm({ minuteId, defaultValues, formKey }: MinuteDraftFormProps) {
   const [values, setValues] = useState(defaultValues);
   const [activeField, setActiveField] = useState<FieldName | null>(null);
+  const [state, formAction, pending] = useActionState<MinuteDraftFormState, FormData>(
+    updateMinuteDraftAction,
+    {},
+  );
 
   const refs = {
     agenda: useRef<HTMLTextAreaElement>(null),
@@ -71,8 +75,19 @@ export function MinuteDraftForm({ minuteId, defaultValues, formKey }: MinuteDraf
   };
 
   return (
-    <form key={formKey} action={updateMinuteDraftAction} className="space-y-4">
+    <form key={formKey} action={formAction} className="space-y-4">
       <input type="hidden" name="minute_id" value={minuteId} />
+
+      {state.error ? (
+        <p role="alert" className="border-destructive/30 bg-destructive/5 text-destructive rounded-lg border px-3 py-2 text-sm">
+          {state.error}
+        </p>
+      ) : null}
+      {state.ok ? (
+        <p role="status" className="border-border bg-muted/40 text-foreground rounded-lg border px-3 py-2 text-sm">
+          Borrador guardado.
+        </p>
+      ) : null}
 
       {FIELDS.map(({ name, label, rows }) => (
         <div key={name} className="space-y-2">
@@ -96,8 +111,8 @@ export function MinuteDraftForm({ minuteId, defaultValues, formKey }: MinuteDraf
         </div>
       ))}
 
-      <button type="submit" className={cn(buttonVariants())}>
-        Guardar borrador
+      <button type="submit" disabled={pending} className={cn(buttonVariants(), pending && "opacity-70")}>
+        {pending ? "Guardando…" : "Guardar borrador"}
       </button>
     </form>
   );

@@ -1,10 +1,11 @@
+import type { User as SupabaseUser } from "@supabase/supabase-js";
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 
 import { User } from "../models/user.entity";
-import { createAnonSupabaseClient } from "../supabase/supabase";
 import { APP_ROLE, type AppRole } from "./app-role";
+import { decodeAccessTokenClaims } from "../auth/supabase-access-token";
 import { normalizeStoredRole, roleFromSupabaseUser } from "./resolve-request-role";
 
 /**
@@ -32,13 +33,15 @@ export class RoleResolverService {
       dbRolePresentButInvalid = true;
     }
 
-    const anon = createAnonSupabaseClient();
-    const { data: authData, error: authErr } = await anon.auth.getUser(accessToken);
-    if (authErr || !authData?.user) return null;
-    if (authData.user.id !== userId) return null;
-
-    const fromJwt = roleFromSupabaseUser(authData.user);
-    if (fromJwt) return fromJwt;
+    const claims = decodeAccessTokenClaims(accessToken);
+    if (claims && claims.sub === userId) {
+      const fromJwt = roleFromSupabaseUser({
+        id: userId,
+        user_metadata: claims.user_metadata ?? {},
+        app_metadata: claims.app_metadata ?? {},
+      } as SupabaseUser);
+      if (fromJwt) return fromJwt;
+    }
 
     if (dbRolePresentButInvalid) return null;
 

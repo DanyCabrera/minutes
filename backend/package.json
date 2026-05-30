@@ -14,7 +14,11 @@
     "migration:show": "typeorm-ts-node-commonjs migration:show -d ./database/data-source.ts",
     "seed:run": "typeorm-ts-node-commonjs migration:run -d ./database/seed-data-source.ts",
     "seed:revert": "typeorm-ts-node-commonjs migration:revert -d ./database/seed-data-source.ts",
-    "seed:show": "typeorm-ts-node-commonjs migration:show -d ./database/seed-data-source.ts"
+    "seed:show": "typeorm-ts-node-commonjs migration:show -d ./database/seed-data-source.ts",
+    "supabase": "supabase",
+    "supabase:cleanup": "node ./scripts/supabase-admin-reset.mjs",
+    "seed:assignees": "node ./scripts/seed-demo-assignees.mjs",
+    "db:repair-schema": "node ./scripts/apply-repair-schema.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.11",
@@ -27,6 +31,7 @@
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.3",
     "dotenv": "^17.4.2",
+    "jose": "^6.2.3",
     "pg": "^8.16.3",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
@@ -35,6 +40,7 @@
   "devDependencies": {
     "@types/express": "^5.0.6",
     "@types/node": "^22.19.3",
+    "supabase": "^2.98.2",
     "ts-node": "^10.9.2",
     "tsc-watch": "^7.2.0",
     "typescript": "^5.9.3"

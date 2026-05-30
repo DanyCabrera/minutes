@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { listCommitments, createCommitmentAction } from "@/actions/commitments";
 import { getMeeting } from "@/actions/meetings";
 import { getMinute, startMinuteSigningAction } from "@/actions/minutes";
+import { MinuteNotFoundError } from "@/lib/api/errors";
 import { listSignaturesByMinute } from "@/actions/signatures";
 import { listUsers } from "@/actions/users";
 import { ExportMinutePdfButton } from "@/components/minutes/export-minute-pdf-button";
@@ -42,8 +43,9 @@ export default async function MinuteEditorPage({ params, searchParams }: Props) 
   let min!: MinuteRow;
   try {
     min = await getMinute(id);
-  } catch {
-    notFound();
+  } catch (e) {
+    if (e instanceof MinuteNotFoundError) notFound();
+    throw e;
   }
 
   const firmaJustStarted = sp.firma === "iniciada" && min.status === "SIGNING";

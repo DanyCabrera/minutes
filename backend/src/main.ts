@@ -7,6 +7,7 @@ import { NestFactory } from "@nestjs/core";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 
 import { AppModule } from "./app.module";
+import { warmSupabaseJwks } from "./auth/supabase-access-token";
 
 function requireEnv(name: string): string {
   const v = process.env[name]?.trim();
@@ -22,6 +23,9 @@ function requireEnv(name: string): string {
 async function bootstrap() {
   requireEnv("SUPABASE_URL");
   requireEnv("SUPABASE_ANON_KEY");
+  requireEnv("DATABASE_URL");
+
+  await warmSupabaseJwks();
 
   const app = await NestFactory.create(AppModule);
 

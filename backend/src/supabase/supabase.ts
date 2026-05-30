@@ -1,5 +1,12 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
+import { createSupabaseFetch } from "../common/supabase-network";
+
+const supabaseClientOptions = {
+  auth: { autoRefreshToken: false, persistSession: false },
+  global: { fetch: createSupabaseFetch() },
+} as const;
+
 /** Cliente anon sin sesión fija; útil para `auth.getUser(jwt)`. */
 export function createAnonSupabaseClient(): SupabaseClient {
   const url = process.env.SUPABASE_URL;
@@ -7,7 +14,7 @@ export function createAnonSupabaseClient(): SupabaseClient {
   if (!url || !anon) {
     throw new Error("SUPABASE_URL o SUPABASE_ANON_KEY no configurados");
   }
-  return createClient(url, anon);
+  return createClient(url, anon, supabaseClientOptions);
 }
 
 /**
@@ -18,5 +25,5 @@ export function tryCreateServiceRoleSupabaseClient(): SupabaseClient | null {
   const url = process.env.SUPABASE_URL?.trim();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!url || !key) return null;
-  return createClient(url, key);
+  return createClient(url, key, supabaseClientOptions);
 }

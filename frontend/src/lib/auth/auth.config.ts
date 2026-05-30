@@ -7,6 +7,15 @@ import { getApiClient } from "@/lib/api/get-api-client";
 import { humanizeSupabaseAuthError } from "@/lib/supabase-auth-errors";
 import { REFRESH_MARGIN_SECONDS, SESSION_MAX_AGE_SECONDS } from "@/lib/constants";
 
+import { toJwtCookiePayload } from "./jwt-cookie-payload";
+import {
+  refreshTokenResponse,
+  resolveAccessToken,
+  seedAuthCacheFromLogin,
+} from "./resolve-access-token";
+import { clearCachedAuth, getCachedAuth, setCachedAuth } from "./server-auth-cache";
+import { SESSION_COOKIE_NAME } from "./session-cookie";
+
 /**
  * Si `authorize` lanza, NextAuth (v4) pone `error.message` en la query y con
  * `signIn({ redirect: false })` el cliente recibe ese texto en `result.error`.
@@ -32,28 +41,6 @@ async function login(email: string, password: string): Promise<TokenResponseDto>
   }
 }
 
-const refreshRequests = new Map<string, Promise<TokenResponseDto | null>>();
-
-async function refreshTokens(refreshToken: string): Promise<TokenResponseDto | null> {
-  const inFlight = refreshRequests.get(refreshToken);
-  if (inFlight) return inFlight;
-
-  const request = (async () => {
-    try {
-      return await getApiClient().auth.authControllerRefresh({ refreshToken });
-    } catch (e) {
-      console.error("[auth] refresh failed", e);
-      return null;
-    }
-  })();
-  refreshRequests.set(refreshToken, request);
-  try {
-    return await request;
-  } finally {
-    refreshRequests.delete(refreshToken);
-  }
-}
-
 async function logout(refreshToken: string): Promise<void> {
   try {
     await getApiClient().auth.authControllerLogout({ refreshToken });
@@ -67,13 +54,16 @@ const isProd = process.env.NODE_ENV === "production";
 export const nextAuthOptions: NextAuthOptions = {
   /** Sin esto estable, la cookie JWT puede fallar al descifrar (JWT_SESSION_ERROR). */
   secret: process.env.NEXTAUTH_SECRET,
-  /**
-   * Nombre propio para no leer cookies legacy `next-auth.session-token` cifradas con otro
-   * NEXTAUTH_SECRET (o sin secret): evita JWEDecryptionFailed en cada arranque hasta que el usuario borre datos del sitio.
-   */
+  /** Evita ruido en consola cuando quedan cookies firmadas con un secret anterior. */
+  logger: {
+    error(code, metadata) {
+      if (code === "JWT_SESSION_ERROR") return;
+      console.error(`[next-auth][error][${code}]`, metadata);
+    },
+  },
   cookies: {
     sessionToken: {
-      name: isProd ? "__Secure-app-minutes.session" : "app-minutes.session",
+      name: SESSION_COOKIE_NAME,
       options: {
         httpOnly: true,
         sameSite: "lax",
@@ -118,45 +108,82 @@ export const nextAuthOptions: NextAuthOptions = {
           }
         | undefined;
 
-      if (credUser?.accessToken && credUser?.refreshToken) {
-        return {
-          ...token,
-          sub: credUser.id ?? token.sub,
-          email: credUser.email ?? token.email,
-          role: credUser.role,
-          accessToken: credUser.accessToken,
-          refreshToken: credUser.refreshToken,
-          expiresAt: credUser.expiresAt,
-          error: undefined,
-        };
+      if (credUser?.accessToken && credUser?.refreshToken && credUser.id) {
+        seedAuthCacheFromLogin(
+          credUser.id,
+          credUser.accessToken,
+          credUser.refreshToken,
+          credUser.expiresAt ?? Math.floor(Date.now() / 1000) + 3600,
+        );
+        return toJwtCookiePayload(
+          {
+            sub: credUser.id,
+            email: credUser.email,
+            role: credUser.role,
+            refreshToken: credUser.refreshToken,
+            expiresAt: credUser.expiresAt,
+            error: undefined,
+          },
+          token,
+        );
       }
 
-      const accessToken = token.accessToken;
-      const refreshToken = token.refreshToken;
-      const expiresAt = token.expiresAt;
-      if (!accessToken || !refreshToken || typeof expiresAt !== "number") {
+      const sub = typeof token.sub === "string" ? token.sub : null;
+      const cached = sub ? getCachedAuth(sub) : undefined;
+
+      const refreshToken =
+        cached?.refreshToken ??
+        (typeof token.refreshToken === "string" ? token.refreshToken : null);
+      if (!refreshToken) {
         return token;
       }
 
       const nowSec = Date.now() / 1000;
+      const expiresAt =
+        cached?.expiresAt ??
+        (typeof token.expiresAt === "number" ? token.expiresAt : nowSec);
+
       if (nowSec < expiresAt - REFRESH_MARGIN_SECONDS) {
+        if (
+          sub &&
+          cached?.refreshToken &&
+          cached.refreshToken !== token.refreshToken
+        ) {
+          return toJwtCookiePayload(
+            {
+              sub: sub ?? undefined,
+              email: (token.email as string | null | undefined) ?? undefined,
+              role: (token as { role?: string }).role,
+              refreshToken: cached.refreshToken,
+              expiresAt: cached.expiresAt,
+              error: undefined,
+            },
+            token,
+          );
+        }
         return token;
       }
 
-      const refreshed = await refreshTokens(refreshToken);
-      if (!refreshed) {
-        return { ...token, error: "RefreshAccessTokenError" };
+      const refreshed = await refreshTokenResponse(refreshToken);
+      if (!refreshed?.accessToken || !refreshed.refreshToken) {
+        return toJwtCookiePayload({ error: "RefreshAccessTokenError" }, token);
       }
-      return {
-        ...token,
-        sub: refreshed.user.id,
-        email: refreshed.user.email,
-        role: refreshed.user.role,
+      setCachedAuth(refreshed.user.id, {
         accessToken: refreshed.accessToken,
         refreshToken: refreshed.refreshToken,
         expiresAt: refreshed.expiresAt,
-        error: undefined,
-      };
+      });
+      return toJwtCookiePayload(
+        {
+          sub: refreshed.user.id,
+          email: refreshed.user.email,
+          role: refreshed.user.role,
+          refreshToken: refreshed.refreshToken,
+          expiresAt: refreshed.expiresAt,
+          error: undefined,
+        },
+        token,
+      );
     },
     session: async ({ session, token }) => {
       if (token.error === "RefreshAccessTokenError") {
@@ -164,7 +191,7 @@ export const nextAuthOptions: NextAuthOptions = {
         session.accessToken = undefined;
         return session;
       }
-      session.accessToken = token.accessToken;
+      session.accessToken = (await resolveAccessToken(token)) ?? undefined;
       session.user = {
         id: (token.sub as string) ?? "",
         email: (token.email as string | undefined) ?? session.user?.email ?? "",
@@ -175,6 +202,8 @@ export const nextAuthOptions: NextAuthOptions = {
   },
   events: {
     async signOut({ token }) {
+      const sub = typeof token.sub === "string" ? token.sub : null;
+      if (sub) clearCachedAuth(sub);
       const refreshToken = token.refreshToken;
       if (!refreshToken) return;
       await logout(refreshToken);

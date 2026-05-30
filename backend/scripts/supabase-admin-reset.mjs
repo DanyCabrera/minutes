@@ -2,7 +2,7 @@
  * Borra filas en public.users y todas las cuentas en auth.users (vía Admin API).
  * Requiere en backend/.env (o proceso): SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY
  *
- * Uso: node scripts/supabase-admin-reset.mjs
+ * Uso: npm run supabase:cleanup (desde backend/)
  */
 
 import { readFileSync, existsSync } from "node:fs";
@@ -29,8 +29,8 @@ function loadDotEnv(path) {
   }
 }
 
-loadDotEnv(resolve(root, "backend/.env"));
-loadDotEnv(resolve(root, "frontend/.env"));
+loadDotEnv(resolve(root, ".env"));
+loadDotEnv(resolve(root, "../frontend/.env.local"));
 
 const url = process.env.SUPABASE_URL?.trim();
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();

@@ -20,6 +20,7 @@ import { MinutesModule } from "./minutes/minutes.module";
 import { ReportsModule } from "./reports/reports.module";
 import { SignaturesModule } from "./signatures/signatures.module";
 import { UsersModule } from "./users/users.module";
+import { assertValidDatabaseUrl, databaseSslFromUrl, warnIfDirectSupabaseDbHost } from "./database-url";
 
 @Module({
   imports: [
@@ -29,9 +30,13 @@ import { UsersModule } from "./users/users.module";
     }),
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
-      useFactory: (configService: ConfigService) => ({
+      useFactory: (configService: ConfigService) => {
+        const url = assertValidDatabaseUrl(configService.get<string>("DATABASE_URL"));
+        warnIfDirectSupabaseDbHost(url);
+        return {
         type: "postgres",
-        url: configService.get<string>("DATABASE_URL"),
+        url,
+        ssl: databaseSslFromUrl(url),
         entities: [
           User,
           Meeting,
@@ -46,7 +51,8 @@ import { UsersModule } from "./users/users.module";
         migrationsTableName: "migrations",
         migrationsRun: false,
         synchronize: false,
-      }),
+        };
+      },
       inject: [ConfigService],
     }),
     CommonModule,

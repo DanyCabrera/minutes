@@ -3,6 +3,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  UnauthorizedException,
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
@@ -11,7 +12,10 @@ import type { InviteUserDto } from "./dto/invite-user.dto";
 import type { PatchUserRoleDto } from "./dto/patch-user-role.dto";
 import { AuditService } from "../audit/audit.service";
 import { roleFromSupabaseUser } from "../common/resolve-request-role";
+import { rethrowSupabaseNetworkError } from "../common/supabase-network";
 import { User, UserRoleEnum } from "../models/user.entity";
+import type { User as SupabaseAuthUser } from "@supabase/supabase-js";
+
 import {
   createAnonSupabaseClient,
   tryCreateServiceRoleSupabaseClient,
@@ -58,19 +62,30 @@ export class UsersService {
   ) {}
 
   async me(accessToken: string, userId: string): Promise<UserDto> {
-    // Lectura del JWT (Supabase Auth) para refrescar email + extraer rol del metadata.
-    const anon = createAnonSupabaseClient();
-    const { data: authData, error: authErr } = await anon.auth.getUser(accessToken);
-    if (authErr || !authData?.user) {
-      throw new Error(authErr?.message ?? "Sesión inválida");
-    }
-    const authUser = authData.user;
-    const metaRole = roleFromSupabaseUser(authUser);
-
     const existing = await this.users.findOne({
       where: { id: userId },
       select: USER_FIELDS as unknown as (keyof User)[],
     });
+
+    if (existing?.role && String(existing.role).trim() !== "") {
+      return toDto(existing);
+    }
+
+    let authUser: SupabaseAuthUser | null = null;
+    let metaRole: ReturnType<typeof roleFromSupabaseUser> = null;
+    try {
+      const anon = createAnonSupabaseClient();
+      const { data: authData, error: authErr } = await anon.auth.getUser(accessToken);
+      if (authErr || !authData?.user) {
+        throw new UnauthorizedException(authErr?.message ?? "Sesión inválida");
+      }
+      authUser = authData.user;
+      metaRole = roleFromSupabaseUser(authUser);
+    } catch (err) {
+      if (err instanceof UnauthorizedException) throw err;
+      if (existing) return toDto(existing);
+      rethrowSupabaseNetworkError(err, "Perfil de usuario");
+    }
 
     if (!existing) {
       // Bootstrap: crea fila si el trigger no llegó a sincronizarla aún.

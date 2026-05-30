@@ -9,7 +9,7 @@ import { CancelablePromise } from "@/lib/api/generated/core/CancelablePromise";
 import type { OnCancel } from "@/lib/api/generated/core/CancelablePromise";
 import type { OpenAPIConfig } from "@/lib/api/generated/core/OpenAPI";
 
-const REQUEST_TIMEOUT_MS = 20_000;
+const REQUEST_TIMEOUT_MS = Number(process.env.API_REQUEST_TIMEOUT_MS ?? 90_000);
 
 export const isDefined = <T>(
   value: T | null | undefined,

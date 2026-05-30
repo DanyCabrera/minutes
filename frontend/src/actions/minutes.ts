@@ -3,8 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
+import { ApiError } from "@/lib/api/generated/core/ApiError";
 import { getServerApiClient } from "@/lib/api/get-server-api-client";
-import { mapApiError, rethrowApiError } from "@/lib/api/errors";
+import { mapApiError, MinuteNotFoundError, rethrowApiError } from "@/lib/api/errors";
 import type { MinuteRow } from "@/types/database";
 
 const UUID_RE =
@@ -15,6 +16,9 @@ export async function getMinute(id: string): Promise<MinuteRow> {
     const api = await getServerApiClient();
     return (await api.minutes.minutesControllerGetOne(id)) as MinuteRow;
   } catch (e) {
+    if (e instanceof ApiError && e.status === 404) {
+      throw new MinuteNotFoundError(mapApiError(e));
+    }
     throw new Error(mapApiError(e));
   }
 }
@@ -47,12 +51,18 @@ export async function createMinuteAction(formData: FormData) {
   }
 
   revalidatePath(`/meetings/${meetingId}`);
+  revalidatePath(`/minutes/${id}`);
   redirect(`/minutes/${id}`);
 }
 
-export async function updateMinuteDraftAction(formData: FormData) {
+export type MinuteDraftFormState = { error?: string; ok?: boolean };
+
+export async function updateMinuteDraftAction(
+  _prev: MinuteDraftFormState,
+  formData: FormData,
+): Promise<MinuteDraftFormState> {
   const minuteId = String(formData.get("minute_id") ?? "").trim();
-  if (!minuteId) throw new Error("Minuta inválida");
+  if (!minuteId) return { error: "Minuta inválida" };
 
   const body = {
     agenda: String(formData.get("agenda") ?? ""),
@@ -65,10 +75,11 @@ export async function updateMinuteDraftAction(formData: FormData) {
     const api = await getServerApiClient();
     await api.minutes.minutesControllerUpdateDraft(minuteId, body);
   } catch (e) {
-    rethrowApiError(e);
+    return { error: mapApiError(e) };
   }
 
   revalidatePath(`/minutes/${minuteId}`);
+  return { ok: true };
 }
 
 export async function startMinuteSigningAction(formData: FormData) {
