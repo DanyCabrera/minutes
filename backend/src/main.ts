@@ -20,6 +20,15 @@ function requireEnv(name: string): string {
   return v;
 }
 
+function parseCorsOrigins(): (string | RegExp)[] {
+  const raw = process.env.FRONTEND_ORIGIN ?? "http://localhost:3000";
+  const origins = raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return [...origins, /^http:\/\/localhost:\d+$/];
+}
+
 async function bootstrap() {
   requireEnv("SUPABASE_URL");
   requireEnv("SUPABASE_ANON_KEY");
@@ -29,9 +38,9 @@ async function bootstrap() {
 
   const app = await NestFactory.create(AppModule);
 
-  const origin = process.env.FRONTEND_ORIGIN ?? "http://localhost:3000";
+  const origin = parseCorsOrigins();
   app.enableCors({
-    origin: [origin, /^http:\/\/localhost:\d+$/],
+    origin,
     credentials: true,
   });
 

@@ -1,0 +1,29 @@
+# Blueprint de Render — despliega solo el backend NestJS.
+# Frontend: conecta el repo en Vercel con Root Directory = frontend
+#
+# Tras crear el servicio, copia la URL pública (p. ej. https://minutas-api.onrender.com)
+# en NEXT_PUBLIC_API_URL del proyecto Vercel.
+
+services:
+  - type: web
+    name: minutas-api
+    runtime: node
+    region: oregon
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: FRONTEND_ORIGIN
+        sync: false

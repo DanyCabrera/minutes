@@ -112,6 +112,78 @@ cd backend && npm run build
 cd ../frontend && npm run build
 ```
 
+## Despliegue (Vercel + Render)
+
+Arquitectura recomendada:
+
+| Servicio | Plataforma | Carpeta |
+|----------|------------|---------|
+| Frontend (Next.js) | **Vercel** | `frontend/` |
+| API (NestJS) | **Render** | `backend/` |
+| Base de datos + Auth | **Supabase** | (ya en la nube) |
+
+### 1. Backend en Render
+
+1. Sube el repo a GitHub/GitLab.
+2. En [Render](https://render.com) → **New** → **Blueprint** y selecciona el repo (usa `render.yaml`),  
+   **o** crea un **Web Service** manual con:
+   - **Root Directory:** `backend`
+   - **Build Command:** `npm ci && npm run build`
+   - **Start Command:** `npm run start:prod`
+   - **Health Check Path:** `/api/health`
+3. Variables de entorno en Render (Environment):
+
+   | Variable | Valor |
+   |----------|-------|
+   | `NODE_ENV` | `production` |
+   | `SUPABASE_URL` | Igual que en local |
+   | `SUPABASE_ANON_KEY` | Clave anon del dashboard |
+   | `SUPABASE_SERVICE_ROLE_KEY` | Service role (solo servidor) |
+   | `DATABASE_URL` | Session pooler de Supabase (puerto **5432**) |
+   | `FRONTEND_ORIGIN` | URL de Vercel, p. ej. `https://tu-app.vercel.app` |
+
+   Anota la URL pública del servicio, p. ej. `https://minutas-api.onrender.com`.
+
+> **Nota:** El plan free de Render duerme tras inactividad; la primera petición puede tardar ~30 s.
+
+### 2. Frontend en Vercel
+
+1. Importa el mismo repo en [Vercel](https://vercel.com).
+2. **Root Directory:** `frontend` (importante en monorepo).
+3. Variables de entorno en Vercel (Settings → Environment Variables):
+
+   | Variable | Valor |
+   |----------|-------|
+   | `NEXT_PUBLIC_SUPABASE_URL` | URL del proyecto Supabase |
+   | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Clave anon |
+   | `NEXT_PUBLIC_API_URL` | URL de Render **sin** barra final |
+   | `NEXTAUTH_URL` | URL de Vercel, p. ej. `https://tu-app.vercel.app` |
+   | `NEXTAUTH_SECRET` | Mismo valor estable que en local (`openssl rand -base64 32`) |
+
+4. Despliega. Vercel detecta Next.js automáticamente (`frontend/vercel.json`).
+
+### 3. Supabase (Auth)
+
+En el dashboard de Supabase → **Authentication** → **URL Configuration**:
+
+- **Site URL:** tu dominio de Vercel (`https://tu-app.vercel.app`)
+- **Redirect URLs:** añade:
+  - `https://tu-app.vercel.app/**`
+  - `http://localhost:3000/**` (para seguir desarrollando en local)
+
+### 4. CORS y previews
+
+`FRONTEND_ORIGIN` en Render acepta varias URLs separadas por coma. Si usas preview deployments de Vercel, incluye también esas URLs, por ejemplo:
+
+```
+FRONTEND_ORIGIN=https://minutas.vercel.app,https://minutas-git-main-usuario.vercel.app
+```
+
+### 5. Verificación
+
+- API: `https://minutas-api.onrender.com/api/health` → `{ "status": "ok" }`
+- Web: abre tu URL de Vercel, inicia sesión y comprueba el dashboard.
+
 ## Notas
 
 - El backend valida el access token con Supabase Auth; las políticas RLS siguen aplicando.
